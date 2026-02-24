@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>GLB Aero Simulator</title>
+
+  <!-- model-viewer -->
+  <script type="module"
+    src="https://unpkg.com/@google/model-viewer/dist/model-viewer.min.js">
+  </script>
+
+  <style>
+    body {
+      margin: 0;
+      background: #020617;
+      color: #e5e7eb;
+      font-family: "Segoe UI", Arial, sans-serif;
+      overflow: hidden;
+    }
+
+    model-viewer {
+      width: 100vw;
+      height: 100vh;
+      background: radial-gradient(circle at top, #111827, #020617);
+      z-index: 1;
+    }
+
+    /* ===== UI PANEL ===== */
+    #ui {
+      position: fixed;
+      top: 20px;
+      left: 20px;
+      z-index: 10;
+      width: 280px;
+      background: rgba(15, 23, 42, 0.95);
+      border-radius: 14px;
+      padding: 16px;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.6);
+      backdrop-filter: blur(8px);
+    }
+
+    #ui h3 {
+      margin: 0 0 10px 0;
+      font-size: 18px;
+      color: #38bdf8;
+    }
+
+    .section {
+      margin-top: 14px;
+    }
+
+    label {
+      font-size: 13px;
+      display: block;
+      margin-bottom: 4px;
+      color: #cbd5f5;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      margin-bottom: 6px;
+    }
+
+    .value {
+      font-size: 12px;
+      color: #94a3b8;
+      margin-bottom: 8px;
+    }
+
+    .output {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(148,163,184,0.2);
+    }
+
+    .metric {
+      display: flex;
+      justify-content: space-between;
+      font-size: 14px;
+      margin-bottom: 6px;
+    }
+
+    .hint {
+      margin-top: 10px;
+      font-size: 12px;
+      padding: 8px;
+      border-radius: 8px;
+      background: rgba(30,41,59,0.8);
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- ===== UI ===== -->
+  <div id="ui">
+    <h3>🚗 Aerodynamic Design</h3>
+
+    <div class="section">
+      <label>Rear Slant Angle (°)</label>
+      <input type="range" id="slant" min="5" max="35" value="15">
+      <div class="value"><span id="slantVal">15</span>°</div>
+
+      <label>Ride Height</label>
+      <input type="range" id="ride" min="0" max="1" step="0.01" value="0.2">
+      <div class="value"><span id="rideVal">0.20</span></div>
+
+      <label>Ground Clearance</label>
+      <input type="range" id="clearance" min="0.1" max="0.6" step="0.01" value="0.3">
+      <div class="value"><span id="clearVal">0.30</span></div>
+    </div>
+
+    <div class="output">
+      <div class="metric">
+        <span>Drag Coefficient (Cd)</span>
+        <strong id="cd">0.300</strong>
+      </div>
+      <div class="metric">
+        <span>Lift Coefficient (Cl)</span>
+        <strong id="cl">-0.050</strong>
+      </div>
+
+      <div class="hint" id="hint">
+        🟢 Aerodynamically efficient design
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== GLB MODEL ===== -->
+  <model-viewer
+    id="car"
+    src="./assets/car.glb"
+    camera-controls
+    auto-rotate
+    rotation-per-second="20deg"
+    exposure="1.1"
+    shadow-intensity="1">
+  </model-viewer>
+
+  <!-- ===== LOGIC (THRESHOLD-BASED, MATCHES ui.js) ===== -->
+  <script>
+    // DOM references
+    const car = document.getElementById("car");
+
+    const slantEl = document.getElementById("slant");
+    const rideEl = document.getElementById("ride");
+    const clearEl = document.getElementById("clearance");
+
+    const slantValEl = document.getElementById("slantVal");
+    const rideValEl = document.getElementById("rideVal");
+    const clearValEl = document.getElementById("clearVal");
+
+    const cdEl = document.getElementById("cd");
+    const clEl = document.getElementById("cl");
+    const hintEl = document.getElementById("hint");
+
+    function updateAero() {
+      const slant = Number(slantEl.value);
+      const ride = Number(rideEl.value);
+      const clearance = Number(clearEl.value);
+
+      // Update UI numbers
+      slantValEl.textContent = slant;
+      rideValEl.textContent = ride.toFixed(2);
+      clearValEl.textContent = clearance.toFixed(2);
+
+      // Surrogate aerodynamic model
+      const Cd = 0.26 + 0.003 * slant + 0.04 * ride;
+      const Cl = -0.15 + 0.002 * slant + 0.02 * clearance;
+
+      cdEl.textContent = Cd.toFixed(3);
+      clEl.textContent = Cl.toFixed(3);
+
+      /* ===== THRESHOLDS (SAME AS ui.js) ===== */
+      let state = "good";
+
+      if (Cd > 0.35 || Cl > 0) {
+        state = "bad";
+      } else if (Cd > 0.30) {
+        state = "moderate";
+      }
+
+      /* ===== COLOR + HINT ===== */
+      if (state === "good") {
+        car.style.filter = "hue-rotate(90deg)";
+        hintEl.textContent = "🟢 Aerodynamically efficient design";
+        hintEl.style.color = "#22c55e";
+      } else if (state === "moderate") {
+        car.style.filter = "hue-rotate(45deg)";
+        hintEl.textContent = "🟡 Acceptable, but can be optimized";
+        hintEl.style.color = "#eab308";
+      } else {
+        car.style.filter = "hue-rotate(0deg)";
+        hintEl.textContent = "🔴 High drag / lift – redesign rear geometry";
+        hintEl.style.color = "#ef4444";
+      }
+
+      cdEl.style.color = hintEl.style.color;
+      clEl.style.color = hintEl.style.color;
+    }
+
+    // Event listeners
+    [slantEl, rideEl, clearEl].forEach(
+      el => el.addEventListener("input", updateAero)
+    );
+
+    // Initial update
+    updateAero();
+  </script>
+
+</body>
+</html>
